@@ -13,7 +13,6 @@ import { unwrapGuestRoot } from './extract-zip.js';
 import { guestCopiesDir, isCopiedGuestRoot, readExtensionStore, withGuestCheckoutLock } from './persist.js';
 import { stopGuestService } from './service.js';
 import { detachedCheckouts, discardDetached, swapGuestCheckout } from './checkout-swap.js';
-import type { AddressLookup } from './clone.js';
 import type { GitOrigin } from './persist.js';
 import type { GuestRecord } from './contracts.js';
 
@@ -73,7 +72,6 @@ type CheckInput = {
   origin: GitOrigin;
   gitBinary?: string | undefined;
   timeoutMs?: number;
-  lookup?: AddressLookup | undefined;
 };
 type CheckResult = { available: true; version: string; requested: string[] } | { available: false; version?: string; error?: string };
 const inFlightChecks = new Map<string, Promise<CheckResult>>();
@@ -89,8 +87,8 @@ export const checkGuestUpdate = (input: CheckInput) => {
   return check;
 };
 
-const readRemoteManifest = async ({ origin, gitBinary, timeoutMs, lookup }: Omit<CheckInput, 'guest'>) => {
-  const network = await prepareGuestGitNetwork(origin.url, { gitIdentityId: origin.gitIdentityId, lookup }).catch(() => null);
+const readRemoteManifest = async ({ origin, gitBinary, timeoutMs }: Omit<CheckInput, 'guest'>) => {
+  const network = await prepareGuestGitNetwork(origin.url, { gitIdentityId: origin.gitIdentityId }).catch(() => null);
   if (!network) return null;
   const cwd = await fs.mkdtemp(path.join(os.tmpdir(), 'openchamber-update-check-')).catch(() => null);
   if (!cwd) return null;
@@ -108,14 +106,14 @@ const readRemoteManifest = async ({ origin, gitBinary, timeoutMs, lookup }: Omit
   }
 };
 
-const runGuestUpdateCheck = async ({ guest, origin, gitBinary, timeoutMs = CHECK_TIMEOUT_MS, lookup }: CheckInput): Promise<CheckResult> => {
+const runGuestUpdateCheck = async ({ guest, origin, gitBinary, timeoutMs = CHECK_TIMEOUT_MS }: CheckInput): Promise<CheckResult> => {
   if (!origin?.url) {
     return { available: false, error: 'not-git' };
   }
   if (!guest.version) {
     return { available: false, error: 'invalid-manifest' };
   }
-  const shown = await readRemoteManifest({ origin, gitBinary, timeoutMs, lookup });
+  const shown = await readRemoteManifest({ origin, gitBinary, timeoutMs });
   if (shown === null) {
     return { available: false, error: 'fetch-failed' };
   }
@@ -225,7 +223,7 @@ type UpdateResult =
   | { ok: true; id: string }
   | { ok: false; code: string; required?: string };
 
-export const updateGuest = async ({ guest, origin, persistPath, openchamberVersion, gitBinary, lookup }: { guest: GuestRecord; origin: GitOrigin | undefined; persistPath: string; openchamberVersion?: string | undefined; gitBinary?: string; lookup?: AddressLookup }): Promise<UpdateResult> => {
+export const updateGuest = async ({ guest, origin, persistPath, openchamberVersion, gitBinary }: { guest: GuestRecord; origin: GitOrigin | undefined; persistPath: string; openchamberVersion?: string | undefined; gitBinary?: string }): Promise<UpdateResult> => {
   if (guest.source !== 'git' || !origin?.url || !isCopiedGuestRoot(guest.packageRoot, persistPath)) {
     return { ok: false, code: 'not-git' };
   }
@@ -234,7 +232,7 @@ export const updateGuest = async ({ guest, origin, persistPath, openchamberVersi
   const staging = path.join(copies, `.tmp-${guest.id}-${crypto.randomBytes(6).toString('hex')}`);
   let packageRoot;
   try {
-    const cloned = await cloneGitRepository(origin.url, staging, { gitBinary, ref: origin.ref, gitIdentityId: origin.gitIdentityId, lookup });
+    const cloned = await cloneGitRepository(origin.url, staging, { gitBinary, ref: origin.ref, gitIdentityId: origin.gitIdentityId });
     if (!cloned.ok) {
       await removeDir(staging);
       return cloned;

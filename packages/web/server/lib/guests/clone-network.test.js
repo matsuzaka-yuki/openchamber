@@ -123,14 +123,12 @@ describe('isGitAuthFailure', () => {
 });
 
 describe.skipIf(process.platform === 'win32')('cloneGitRepository', () => {
-  const lookup = async () => [{ address: '93.184.216.34', family: 4 }];
-
   it('answers clone-auth-failed when the host refuses the login', async () => {
     const { gitBinary } = fakeGit(`echo "fatal: Authentication failed for 'https://example.com/r.git/'" >&2
 exit 128`);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const result = await cloneGitRepository('https://example.com/r.git', 'dest', { gitBinary, lookup });
+    const result = await cloneGitRepository('https://example.com/r.git', 'dest', { gitBinary });
 
     expect(result).toEqual({ ok: false, code: 'clone-auth-failed' });
   });
@@ -140,7 +138,7 @@ exit 128`);
 exit 128`);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    const result = await cloneGitRepository('https://example.com/r.git', 'dest', { gitBinary, lookup });
+    const result = await cloneGitRepository('https://example.com/r.git', 'dest', { gitBinary });
 
     expect(result).toEqual({ ok: false, code: 'clone-failed' });
   });
